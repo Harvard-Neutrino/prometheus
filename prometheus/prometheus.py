@@ -233,6 +233,18 @@ class Prometheus(object):
         config_mims(config, self.detector)
         clean_config(config)
 
+        # Built here so that a bad volume definition fails before any simulation.
+        from .utils.deposited_energy import build_volumes
+
+        self._deposit_volumes = build_volumes(
+            self.detector.module_coords, config.deposited_energy.volumes
+        )
+        if config.deposited_energy.store_losses and not self._deposit_volumes:
+            raise ValueError(
+                "config.deposited_energy.store_losses needs at least one volume in "
+                "config.deposited_energy.volumes"
+            )
+
         self._injector = getattr(RegisteredInjectors, regularize(config.injection.name))
 
         self._pp = getattr(RegisteredPhotonPropagators, regularize(config.photon_propagator.name))
@@ -538,13 +550,21 @@ class Prometheus(object):
 
         from .utils.serialization import serialize_particles_to_awkward, set_serialization_index
 
+        from .utils.deposited_energy import deposited_energy_columns, loss_columns
+
         set_serialization_index(self.injection)
         json_config = json.dumps(config.to_dict())
+        mc_truth = self.injection.to_awkward()
+        deposits = deposited_energy_columns(self.injection, self._deposit_volumes)
+        if config.deposited_energy.store_losses:
+            deposits.update(loss_columns(self.injection, self._deposit_volumes))
+        for name, values in deposits.items():
+            mc_truth = ak.with_field(mc_truth, ak.Array(values), name)
         test_arr = serialize_particles_to_awkward(self.detector, self.injection)
         if test_arr is not None:
             outarr = ak.Array(
                 {
-                    "mc_truth": self.injection.to_awkward(),
+                    "mc_truth": mc_truth,
                     config.photon_propagator.photon_field_name: test_arr,
                 }
             )
@@ -554,7 +574,7 @@ class Prometheus(object):
                 "Output will contain mc_truth only. "
                 "Check that event vertices are within the detector volume."
             )
-            outarr = ak.Array({"mc_truth": self.injection.to_awkward()})
+            outarr = ak.Array({"mc_truth": mc_truth})
         outfile = config.run.outfile
         # Converting to pyarrow table
         outarr = ak.to_arrow_table(outarr)

@@ -66,6 +66,46 @@ An out-of-memory error part way through a run is therefore a single bright
 particle, not accumulated events. Lower `photon_chunk` first; if the error
 comes from the model-input step instead, lower `module_chunk`.
 
+## Deposited Energy
+
+Prometheus can store, for each event, the energy deposited inside volumes around the
+detector. Name the volumes in the configuration:
+
+```python
+config.deposited_energy.volumes = [
+    {"name": "hull", "shape": "hull"},
+    {"name": "padded", "shape": "cylinder", "padding": 100},
+]
+```
+
+Each volume adds the field `deposited_energy_<name>` (GeV) to `mc_truth`.
+
+- `"hull"` is the convex hull of the module positions. A padding moves every face
+  outward by that many metres.
+- `"cylinder"` is a vertical cylinder whose axis passes through the mean module
+  position, reaching the farthest module and the lowest and highest one. A padding
+  is added to the radius and to both caps.
+
+A deposition is anything given to the photon propagator as a light source: the
+energy losses of charged leptons, and hadronic and electromagnetic cascades.
+Neutrinos deposit nothing. A hadronic cascade counts with its full energy, although
+it gives less light per GeV than an electromagnetic one. A single string or a flat
+layer of modules has no hull; use the cylinder with a padding instead.
+
+To also store the individual losses, set `config.deposited_energy.store_losses = True`.
+Every loss that touches at least one volume is then written to `mc_truth` as one list
+per event: `losses_energy` (GeV), `losses_x`, `losses_y`, `losses_z` and
+`losses_x_end`, `losses_y_end`, `losses_z_end` (m), `losses_n`, `losses_type`
+(PROPOSAL interaction type or PDG code), and `losses_energy_in_<name>`, the part of
+the energy inside each volume. Summing `losses_energy_in_<name>` gives
+`deposited_energy_<name>`.
+
+A stochastic loss or a cascade is one entry with `losses_n = 1` and its end equal to
+its start. The continuous losses of a track are also one entry: the photon
+propagator receives `losses_n` deposits of `losses_energy / losses_n` each, evenly
+spaced from the start to the end point, so
+`numpy.linspace(start, end, losses_n)` gives back every one of them.
+
 ## Getting Help
 
 If something is not working as expected, or you have a question about using this software, feel free to create [a discussion on GitHub](https://github.com/Harvard-Neutrino/prometheus/discussions) and we will address it as soon as we can.

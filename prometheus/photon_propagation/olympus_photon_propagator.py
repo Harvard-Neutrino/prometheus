@@ -7,7 +7,7 @@ from hyperion.constants import Constants
 from hyperion.medium import medium_collections
 
 from ..detector import Detector, Medium
-from ..lepton_propagation import LeptonPropagator
+from ..lepton_propagation import LeptonPropagator, Loss
 from ..particle import Particle
 from .hit import Hit
 from .olympus.event_generation.event_generation import (
@@ -209,6 +209,7 @@ class OlympusPhotonPropagator(PhotonPropagator):
         # Tracks
         if injection_event["particle_id"] in self.config["particles"]["track particles"]:
             _, proposal_prop = self.lepton_propagator[particle]
+            losses = []
             res_event, _ = generate_realistic_track(
                 self.detector,
                 injection_event,
@@ -216,10 +217,16 @@ class OlympusPhotonPropagator(PhotonPropagator):
                 pprop_func=self._gen_ph,
                 proposal_prop=proposal_prop,
                 max_distance=self.config["simulation"]["max_distance"],
+                losses_out=losses,
             )
+            # Kept on the particle, as in the PPC path, for the deposited energy.
+            for int_type, e, pos in losses:
+                particle.losses.append(Loss(int_type, e, np.asarray(pos)))
         # Cascades
         else:
             import functools
+
+            particle.losses.append(Loss(int(particle), particle.e, np.asarray(particle.position)))
 
             res_event, _ = generate_cascade(
                 self.detector,

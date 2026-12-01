@@ -744,6 +744,35 @@ class DOMResponseConfig(ConfigBase):
     }
 
 
+@dataclass
+class DepositedEnergyConfig(ConfigBase):
+    """Volumes in which to sum the deposited energy of each event.
+
+    Parameters
+    ----------
+    volumes : list of dict
+        Each entry has a ``name`` (letters, digits and underscores), a
+        ``shape`` (``"cylinder"`` or ``"hull"``) and optionally a ``padding``
+        in metres (default 0). Each volume adds the field
+        ``deposited_energy_<name>`` [GeV] to ``mc_truth``. Empty by default.
+        See ``prometheus.detector.volume`` for the shapes and
+        ``prometheus.utils.deposited_energy`` for what counts as deposited.
+    store_losses : bool
+        Also store every loss that touches at least one volume: its energy,
+        start and end, number of deposits, type and the energy inside each
+        volume (fields ``losses_*`` in ``mc_truth``). The continuous losses of a
+        track are one entry. Off by default. See
+        ``prometheus.utils.deposited_energy.loss_columns``.
+    """
+
+    volumes: list = field(default_factory=list)
+    store_losses: bool = False
+
+    _KEY_MAP: ClassVar[dict[str, str]] = {
+        "store losses": "store_losses",
+    }
+
+
 # ---------------------------------------------------------------------------
 # Top-level config
 # ---------------------------------------------------------------------------
@@ -784,10 +813,12 @@ class PrometheusConfig(ConfigBase):
     injection: InjectionConfig = field(default_factory=InjectionConfig)
     lepton_propagator: LeptonPropagatorConfig = field(default_factory=LeptonPropagatorConfig)
     photon_propagator: PhotonPropagatorConfig = field(default_factory=PhotonPropagatorConfig)
+    deposited_energy: DepositedEnergyConfig = field(default_factory=DepositedEnergyConfig)
 
     _KEY_MAP: ClassVar[dict[str, str]] = {
         "lepton propagator": "lepton_propagator",
         "photon propagator": "photon_propagator",
+        "deposited energy": "deposited_energy",
     }
 
     # ------------------------------------------------------------------

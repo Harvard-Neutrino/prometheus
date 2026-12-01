@@ -372,7 +372,10 @@ def generate_muon_energy_losses(
     key,
     loss_resolution=0.2,
     cont_resolution=1,
+    losses_out=None,
 ):
+    # losses_out: optional list; (interaction type, energy [GeV], position [m])
+    # of every loss is appended to it, with the types the PPC path uses.
     try:
         import proposal as pp
     except ImportError as e:
@@ -421,6 +424,8 @@ def generate_muon_energy_losses(
 
         loss_type_name = pp.particle.Interaction_Type(loss.type).name
         ptype = loss_map[loss_type_name]
+        if losses_out is not None:
+            losses_out.append((loss.type, e_loss, p))
 
         if e_loss < 1e3:
             spos, sdir, stime, sph = make_pointlike_cascade_source(p, t, dir, e_loss, ptype)
@@ -459,6 +464,9 @@ def generate_muon_energy_losses(
     for ld in loss_dists:
         p = ld * direction + position
         t = np.linalg.norm(p - position) / Constants.c_vac + time
+        if losses_out is not None:
+            # Continuous losses, as in the PPC path.
+            losses_out.append((1000000008, e_loss, p))
 
         spos, sdir, stime, sph = make_pointlike_cascade_source(p, t, direction, e_loss, 11)
 
@@ -480,7 +488,9 @@ def generate_muon_energy_losses(
 
 
 # @profile
-def generate_realistic_track(det, event_data, key, pprop_func, proposal_prop, max_distance=300.0):
+def generate_realistic_track(
+    det, event_data, key, pprop_func, proposal_prop, max_distance=300.0, losses_out=None
+):
     """Generate a realistic muon track using energy losses from PROPOSAL.
 
     Parameters
@@ -498,6 +508,10 @@ def generate_realistic_track(det, event_data, key, pprop_func, proposal_prop, ma
     max_distance : float, optional
         Maximum source-to-module distance in metres.  Energy-loss sources
         farther than this from every module are dropped before propagation.
+    losses_out : list, optional
+        If given, ``(interaction type, energy [GeV], position [m])`` of every
+        energy loss is appended to it, including losses later dropped as out
+        of reach.
 
     Returns
     -------
@@ -524,6 +538,7 @@ def generate_realistic_track(det, event_data, key, pprop_func, proposal_prop, ma
         event_data["dir"],
         event_data["time"],
         k1,
+        losses_out=losses_out,
     )
     event_data["length"] = prop_dist
 
